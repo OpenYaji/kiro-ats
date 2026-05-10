@@ -52,3 +52,23 @@ def normalize_cv_text(text: str) -> dict:
             "experience": [],
             "skills": []
         }
+
+if __name__ == "__main__":
+    import sys
+    import json
+    if len(sys.argv) > 1:
+        # Read from file if provided, otherwise from stdin
+        try:
+            input_text = ""
+            if sys.argv[1] == "--stdin":
+                input_text = sys.stdin.read()
+            else:
+                with open(sys.argv[1], 'r', encoding='utf-8') as f:
+                    input_text = f.read()
+            
+            result = normalize_cv_text(input_text)
+            print(json.dumps(result))
+        except Exception as e:
+            print(json.dumps({"error": str(e)}))
+    else:
+        print("Usage: python normalizer.py <file_path> or --stdin")

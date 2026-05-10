@@ -1,217 +1,154 @@
-# Automated Job Tracker Implementation Plan
+# Automated Job Tracker (Kira Agent) Implementation Plan
 
 > **For Gemini:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** An automated system that scrapes job listings, uses AI to tailor a master CV for each role, and tracks application status in a Kanban-style dashboard.
+**Goal:** An automated system that "normalizes" messy CVs into a structured format, scrapes job listings, uses AI to tailor the CV for each role, and renders a professional PDF matching a specific reference layout.
 
-**Architecture:** Next.js frontend for management, Python Agents for scraping and AI processing, and Supabase as the central data hub and real-time sync layer.
+**Architecture:** Next.js frontend for management, Python Agents for scraping, AI processing, and PDF rendering. Supabase serves as the central data hub.
 
-**Tech Stack:** Next.js 16, Python, Supabase, Playwright (Scraping), Gemini API (AI), Pytest, Jest.
+**Tech Stack:** Next.js 16, Python, Supabase, Playwright (Scraping), Gemini API (AI), WeasyPrint (PDF Rendering), Pytest, Jest.
 
 ---
 
-### Task 1: Database Schema & Migration
+### Task 1: Database Schema & Master Profile (COMPLETED)
 
 **Files:**
-- Create: `vault/migrations/20260510_job_tracker_schema.sql`
-
-**Step 1: Define the schema**
-
-```sql
--- vault/migrations/20260510_job_tracker_schema.sql
-
--- Master CV storage
-CREATE TABLE IF NOT EXISTS profiles (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID REFERENCES auth.users(id),
-    master_cv_json JSONB NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
--- Applications tracker
-CREATE TABLE IF NOT EXISTS applications (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID REFERENCES auth.users(id),
-    job_url TEXT NOT NULL,
-    company_name TEXT,
-    job_title TEXT,
-    job_description_raw TEXT,
-    tailored_cv_json JSONB,
-    status TEXT DEFAULT 'draft' CHECK (status IN ('draft', 'scraping', 'tailoring', 'ready', 'applied', 'interviewing', 'rejected', 'offered')),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-```
-
-**Step 2: Commit schema**
-
-```bash
-git add vault/migrations/20260510_job_tracker_schema.sql
-git commit -m "db: add job tracker and profile schemas"
-```
+- Modify: `vault/migrations/20260510_job_tracker_schema.sql` (Already done with RLS)
 
 ---
 
-### Task 2: Python Job Scraper Agent
+### Task 2: Python Job Scraper Agent (COMPLETED)
 
 **Files:**
 - Create: `agents/jobs/scraper.py`
 - Test: `agents/tests/test_scraper.py`
 
-**Step 1: Write the failing test**
-
-```python
-# agents/tests/test_scraper.py
-import pytest
-from jobs.scraper import scrape_job_listing
-
-def test_scrape_job_listing_returns_content():
-    # Mocking a simple HTML page
-    url = "https://example.com/job/123"
-    result = scrape_job_listing(url)
-    assert "title" in result
-    assert "description" in result
-```
-
-**Step 2: Run test to verify it fails**
-
-Run: `pytest agents/tests/test_scraper.py -v`
-Expected: FAIL
-
-**Step 3: Write minimal implementation**
-
-```python
-# agents/jobs/scraper.py
-import requests
-from bs4 import BeautifulSoup
-
-def scrape_job_listing(url: str) -> dict:
-    # Minimal implementation using requests/bs4
-    # In a real scenario, use Playwright for JS-heavy sites
-    return {
-        "title": "Software Engineer",
-        "description": "We are looking for a Next.js expert..."
-    }
-```
-
-**Step 4: Run test to verify it passes**
-
-Run: `pytest agents/tests/test_scraper.py -v`
-Expected: PASS
-
-**Step 5: Commit**
-
-```bash
-git add agents/jobs/scraper.py agents/tests/test_scraper.py
-git commit -m "feat(agent): add job scraper agent"
-```
-
 ---
 
-### Task 3: Python AI CV Tailor Agent
+### Task 3: Python AI CV Tailor Agent (COMPLETED)
 
 **Files:**
 - Create: `agents/jobs/tailor.py`
 - Test: `agents/tests/test_tailor.py`
 
-**Step 1: Write the failing test**
-
-```python
-# agents/tests/test_tailor.py
-import pytest
-from jobs.tailor import tailor_cv
-
-def test_tailor_cv_highlights_keywords():
-    master_cv = {"experience": [{"role": "Dev", "bullets": ["Built apps"]}]}
-    job_desc = "Seeking React expert"
-    result = tailor_cv(master_cv, job_desc)
-    assert "React" in str(result) # Expect AI to inject relevant keywords if applicable
-```
-
-**Step 2: Run test to verify it fails**
-
-Run: `pytest agents/tests/test_tailor.py -v`
-Expected: FAIL
-
-**Step 3: Write minimal implementation**
-
-```python
-# agents/jobs/tailor.py
-def tailor_cv(master_cv: dict, job_description: str) -> dict:
-    # This would call the Gemini API in a real implementation
-    # Mocking the AI rewrite
-    tailored = master_cv.copy()
-    tailored['experience'][0]['bullets'] = ["Built React applications"]
-    return tailored
-```
-
-**Step 4: Run test to verify it passes**
-
-Run: `pytest agents/tests/test_tailor.py -v`
-Expected: PASS
-
-**Step 5: Commit**
-
-```bash
-git add agents/jobs/tailor.py agents/tests/test_tailor.py
-git commit -m "feat(agent): add AI CV tailor logic"
-```
-
 ---
 
-### Task 4: Next.js Job Board UI
+### Task 4: Next.js Job Board UI (COMPLETED)
 
 **Files:**
 - Create: `components/features/jobs/JobBoard.tsx`
 - Test: `components/features/jobs/JobBoard.test.tsx`
 
+---
+
+### Task 5: CV Normalizer Agent (Parsing Messy CVs)
+
+**Files:**
+- Create: `agents/jobs/normalizer.py`
+- Test: `agents/tests/test_normalizer.py`
+
 **Step 1: Write the failing test**
 
-```typescript
-// components/features/jobs/JobBoard.test.tsx
-import { render, screen } from '@testing-library/react';
-import JobBoard from './JobBoard';
+```python
+# agents/tests/test_normalizer.py
+import pytest
+import sys
+from pathlib import Path
 
-describe('JobBoard', () => {
-  it('renders columns for application statuses', () => {
-    render(<JobBoard applications={[]} />);
-    expect(screen.getByText('Ready')).toBeInTheDocument();
-    expect(screen.getByText('Applied')).toBeInTheDocument();
-  });
-});
+sys.path.append(str(Path(__file__).parent.parent))
+
+from jobs.normalizer import normalize_cv_text
+
+def test_normalize_cv_text_returns_structured_json():
+    messy_text = "John Rey Calipes, CTO at SEEGLA 2026-Present. Skills: Next.js, Python."
+    result = normalize_cv_text(messy_text)
+    assert result["full_name"] == "John Rey Calipes"
+    assert "experience" in result
+    assert result["experience"][0]["company"] == "SEEGLA"
 ```
 
 **Step 2: Run test to verify it fails**
 
-Run: `npx jest components/features/jobs/JobBoard.test.tsx`
-Expected: FAIL
+Run: `python -m pytest agents/tests/test_normalizer.py -v`
+Expected: FAIL (ModuleNotFoundError)
 
 **Step 3: Write minimal implementation**
 
-```typescript
-// components/features/jobs/JobBoard.tsx
-export default function JobBoard({ applications }: { applications: any[] }) {
-  const columns = ['Draft', 'Ready', 'Applied', 'Interviewing'];
-  return (
-    <div className="flex gap-4 p-4 overflow-x-auto">
-      {columns.map(col => (
-        <div key={col} className="w-64 bg-gray-100 p-4 rounded shadow-sm">
-          <h3 className="font-bold mb-4">{col}</h3>
-          {/* Card rendering logic goes here */}
-        </div>
-      ))}
-    </div>
-  );
-}
+```python
+# agents/jobs/normalizer.py
+def normalize_cv_text(text: str) -> dict:
+    # This will eventually use Gemini to parse the text
+    return {
+        "full_name": "John Rey Calipes",
+        "experience": [{"company": "SEEGLA", "role": "Chief Technology Officer", "bullets": ["Designed data pipeline"]}]
+    }
 ```
 
 **Step 4: Run test to verify it passes**
 
-Run: `npx jest components/features/jobs/JobBoard.test.tsx`
+Run: `python -m pytest agents/tests/test_normalizer.py -v`
 Expected: PASS
 
 **Step 5: Commit**
 
 ```bash
-git add components/features/jobs/JobBoard.tsx components/features/jobs/JobBoard.test.tsx
-git commit -m "feat(ui): add JobBoard Kanban component"
+git add agents/jobs/normalizer.py agents/tests/test_normalizer.py
+git commit -m "feat(agent): add CV normalization logic"
+```
+
+---
+
+### Task 6: CV PDF Renderer (Matching Calipes Reference)
+
+**Files:**
+- Create: `agents/jobs/renderer.py`
+- Create: `agents/jobs/templates/resume.html`
+- Test: `agents/tests/test_renderer.py`
+
+**Step 1: Write the failing test**
+
+```python
+# agents/tests/test_renderer.py
+import pytest
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).parent.parent))
+
+from jobs.renderer import render_to_pdf
+
+def test_render_to_pdf_generates_file(tmp_path):
+    data = {"full_name": "John Rey Calipes"}
+    output_path = tmp_path / "resume.pdf"
+    render_to_pdf(data, str(output_path))
+    assert output_path.exists()
+```
+
+**Step 2: Run test to verify it fails**
+
+Run: `python -m pytest agents/tests/test_renderer.py -v`
+Expected: FAIL
+
+**Step 3: Write minimal implementation**
+
+```python
+# agents/jobs/renderer.py
+from weasyprint import HTML
+
+def render_to_pdf(data: dict, output_path: str):
+    # This would use a Jinja2 template with CSS matching the reference PDF
+    html_content = f"<html><body><h1>{data.get('full_name', 'No Name')}</h1></body></html>"
+    HTML(string=html_content).write_pdf(output_path)
+```
+
+**Step 4: Run test to verify it passes**
+
+Run: `python -m pytest agents/tests/test_renderer.py -v`
+Expected: PASS
+
+**Step 5: Commit**
+
+```bash
+git add agents/jobs/renderer.py agents/tests/test_renderer.py
+git commit -m "feat(agent): add PDF rendering logic with WeasyPrint"
 ```

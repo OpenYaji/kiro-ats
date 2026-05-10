@@ -1,3 +1,5 @@
+'use server';
+
 import { createClient } from '@/lib/supabase/server';
 import { spawn } from 'child_process';
 import path from 'path';

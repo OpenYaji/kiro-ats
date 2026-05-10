@@ -60,3 +60,13 @@ def scrape_job_listing(url: str) -> dict:
     except Exception as e:
         print(f"Error scraping {url}: {e}")
         return {}
+
+if __name__ == "__main__":
+    import sys
+    import json
+    if len(sys.argv) > 1:
+        url = sys.argv[1]
+        result = scrape_job_listing(url)
+        print(json.dumps(result))
+    else:
+        print("Usage: python scraper.py <url>")
