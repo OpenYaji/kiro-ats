@@ -104,7 +104,7 @@ export async function applyForJob(jobUrl: string, profileId: string) {
 
     // 4. Tailor CV
     // Write master CV to temp file for the agent
-    const tempCvPath = path.join(tmpdir(), `cv-${uuidv4()}.json`);
+    const tempCvPath = path.join(tmpdir(), `cv-${randomUUID()}.json`);
     fs.writeFileSync(tempCvPath, JSON.stringify(profile.master_cv_json));
 
     const tailoredCv = await runPythonAgent('tailor.py', [tempCvPath, jobData.description]);
